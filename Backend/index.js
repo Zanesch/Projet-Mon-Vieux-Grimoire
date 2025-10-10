@@ -1,4 +1,6 @@
+
 const express = require('express');
+const bcrypt = require('bcrypt');
 const cors = require("cors");
 const {User } = require("./db/mongo");
 const app = express();
@@ -21,16 +23,21 @@ app.listen(Port, () => {
 async function Signup(req, res){
   const email =req.body.email;
   const password = req.body.password;
-  const userinDb = User.find({
+  const userinDb = await User.findOne({
     email: email
   });
   console.log("userinDb:",userinDb);
+  if (userinDb !=null){
+    res.status(400).send("Email already exist");
+    return;
+  }
   const user ={
     email: email,
-    password: password,
+    password: hashPassword(password),
   };
   try{
-  await User.create(user)
+  await User.create(user);
+   
   } catch(e){
     console.error(e);
     res.status(500).send("Something went wrong")
@@ -46,20 +53,38 @@ const admin = {
 }
 const users =[]
 
-function login(req, res){
+async function login(req, res){
   const body = req.body;
-  console.log("Login body:", body);
-  if (body.email != "clemsanchez@gmail.com"){
-    res.status(401).send(" Mauvais email ou mot de passe");
-    return;
+  const userinDb = await User.findOne({
+    email: body.email
+  });
+  console.log("userinDb:", userinDb);
+  if (userinDb== null){
+    res.status(401).send("Wrong email");
+    return
   }
-   if (body.password != "azeaze"){
-    res.status(401).send(" Mauvais email ou mot de passe");
-    return;
+  const passwordIndb = userinDb.password;
+  if (!Passwordcorrect(req.body.password, passwordIndb)) {
+    res.status(401).send("Wrong password or Email");
+    return
   }
+ 
   res.send({
-    userId: "123",
+    userId: userinDb._id,
     token : "token"
 
   });
+}
+function hashPassword(password){
+    console.log("password:",password);
+  const salt = bcrypt.genSaltSync(10);
+  const hash = bcrypt.hashSync(password,salt);
+  console.log("hash:",hash);
+  return hash;
+
+}
+function Passwordcorrect (password, hash){
+  const isOk = bcrypt.compareSync(password,hash);
+  console.log("isoK:", isOk);
+  return isOk;
 }
