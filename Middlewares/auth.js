@@ -1,44 +1,43 @@
+// ==============================
+// Middleware d'authentification JWT
+// ==============================
+
 const jwt = require('jsonwebtoken');
-const { User } = require("../Config/mongo");
 
-const JWT_SECRET = "ma_cle_super_secrete"; // Idéalement depuis process.env.TOKEN_SECRET
+// 🔹 Clé secrète pour signer et vérifier le token
+// Idéalement, tu devrais la mettre dans process.env.TOKEN_SECRET
+const JWT_SECRET = "ma_cle_super_secrete";
 
-module.exports = async (req, res, next) => {
+// Middleware
+module.exports = (req, res, next) => {
   try {
-    // Vérifier que le header Authorization existe
+    // 🔹 Vérification que le header Authorization existe
+    // Le token doit être envoyé avec la requête : "Authorization: Bearer <token>"
     if (!req.headers.authorization) {
       return res.status(401).json({ error: "Authorization header manquant" });
     }
 
-    // Récupérer le token depuis le header "Bearer <token>"
-    const token = req.headers.authorization.split(' ')[1];
-
-    // Vérifier et décoder le token
-    const decodedToken = jwt.verify(token, JWT_SECRET);
-    const userId = decodedToken.userId;
-
-    // Ajouter les infos de l'utilisateur à req
-    req.auth = { userId };
-
-    // Optionnel : vérifier que le userId du body correspond à celui du token
-    if (req.body.userId && req.body.userId !== userId) {
-      throw new Error("User ID invalide");
+    // 🔹 Extraction du token depuis le header
+    const token = req.headers.authorization.split(' ')[1]; // "Bearer <token>"
+    if (!token) {
+      return res.status(401).json({ error: "Token manquant" });
     }
 
-    // Vérifier que l'utilisateur existe en DB
-    const user = await User.findById(userId);
-    if (!user || !user.token) {
-      return res.status(401).json({ error: "Token invalide ou utilisateur non trouvé" });
-    }
+    // 🔹 Vérification et décodage du token JWT
+    const decoded = jwt.verify(token, JWT_SECRET);
 
-    // Vérifier que le token correspond à celui stocké en DB
-    if (user.token !== token) {
-      return res.status(401).json({ error: "Token ne correspond pas à celui en DB" });
-    }
+    // 🔹 Ajout de l'ID de l'utilisateur décodé dans req.auth
+    // Pour que les routes protégées puissent accéder à req.auth.userId
+    req.auth = { userId: decoded.userId };
 
-    next(); // Tout est OK, continuer vers la route
+    // 🔹 Tout est OK, on passe à la route suivante
+    next();
+
   } catch (err) {
-    console.error(err);
+    // 🔹 Si le token est invalide ou expiré
+    console.error("Erreur auth middleware :", err.message);
+
+    // ⚠️ On renvoie 401 Unauthorized
     res.status(401).json({ error: "Vous n'êtes pas authentifié" });
   }
 };
